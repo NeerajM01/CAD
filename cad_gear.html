@@ -1,0 +1,1520 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CAD Gear Train Visualizer — EL-16 | CAEG</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- D3.js v7 -->
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            cad: {
+              bg: '#0b1120',
+              panel: '#0f172a',
+              card: '#131d33',
+              border: '#1e293b',
+              accent: '#06b6d4',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* Custom scrollbars for CAD workstation feel */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0b1120;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #1e293b;
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #334155;
+    }
+
+    /* Custom range slider styling */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: #1e293b;
+      height: 5px;
+      border-radius: 999px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #06b6d4;
+      cursor: pointer;
+      border: 2px solid #0b1120;
+      box-shadow: 0 0 0 1px #06b6d4;
+      transition: transform 0.1s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+
+    /* SVG CAD Viewport cursor */
+    #cad-svg {
+      cursor: grab;
+      user-select: none;
+      touch-action: none;
+    }
+    #cad-svg:active {
+      cursor: grabbing;
+    }
+    .gear-group {
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body class="bg-cad-bg text-slate-200 font-sans antialiased h-screen flex flex-col overflow-hidden">
+
+  <!-- ==================== TOP HEADER BAR ==================== -->
+  <header class="bg-cad-panel border-b border-cad-border px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 shrink-0 z-20">
+    <!-- Brand & Course Tag -->
+    <div class="flex items-center gap-3">
+      <div class="w-9 h-9 rounded-lg bg-cyan-500/15 border border-cyan-500/40 flex items-center justify-center text-cyan-400 shrink-0">
+        <!-- Gear Icon SVG -->
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+        </svg>
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 class="text-sm sm:text-base font-bold tracking-tight text-white">CAD Gear Train Visualizer</h1>
+          <span class="px-1.5 py-0.5 text-[10px] font-mono font-semibold uppercase tracking-wider bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 rounded">EL-16</span>
+        </div>
+        <p class="text-[11px] text-slate-400 hidden sm:block">Involute Spur Gear Kinematics &amp; AutoCAD DXF Generator</p>
+      </div>
+    </div>
+
+    <!-- Preset Selector & Export Controls -->
+    <div class="flex flex-wrap items-center gap-2">
+      <!-- Preset Dropdown -->
+      <div class="flex items-center gap-1.5 bg-cad-bg border border-cad-border rounded-lg px-2.5 py-1.5">
+        <span class="text-[11px] font-medium text-slate-400 uppercase tracking-wider hidden md:inline">Preset:</span>
+        <select id="preset-select" class="bg-transparent text-xs font-medium text-cyan-300 focus:outline-none cursor-pointer pr-1">
+          <option value="simple_idler" class="bg-slate-900 text-slate-200">1. Simple Train with Idler</option>
+          <option value="compound_reducer" class="bg-slate-900 text-slate-200">2. Compound 2-Stage Reducer</option>
+          <option value="reverted_coaxial" class="bg-slate-900 text-slate-200">3. Reverted Coaxial Train</option>
+          <option value="overdrive" class="bg-slate-900 text-slate-200">4. Overdrive Speed Increaser</option>
+        </select>
+      </div>
+
+      <!-- Formulas Modal Button -->
+      <button id="btn-formulas" class="px-2.5 py-1.5 text-xs font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/30 transition flex items-center gap-1.5">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
+        <span>Formulas</span>
+      </button>
+
+      <!-- CAD Export Buttons -->
+      <div class="flex items-center gap-1.5 pl-1 border-l border-cad-border">
+        <button id="btn-export-dxf" class="px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white shadow-sm transition flex items-center gap-1.5" title="Download AutoCAD R12 DXF with Layers">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+          <span>DXF</span>
+        </button>
+        <button id="btn-export-svg" class="px-2.5 py-1.5 text-xs font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-cad-border transition" title="Download Vector SVG">
+          SVG
+        </button>
+        <button id="btn-export-csv" class="px-2.5 py-1.5 text-xs font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-cad-border transition" title="Download Kinematics CSV">
+          CSV
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== MAIN WORKSPACE ==================== -->
+  <div class="flex-1 flex flex-col lg:flex-row overflow-hidden">
+
+    <!-- ==================== LEFT CONTROL PANEL ==================== -->
+    <aside class="w-full lg:w-80 bg-cad-panel border-b lg:border-b-0 lg:border-r border-cad-border overflow-y-auto shrink-0 p-3.5 space-y-4 max-h-[38vh] lg:max-h-none">
+
+      <!-- 1. Simulation Controls -->
+      <section class="bg-cad-card border border-cad-border rounded-xl p-3 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <h2 class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Simulation</h2>
+          <span id="sim-status-badge" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">RUNNING</span>
+        </div>
+        <div class="grid grid-cols-3 gap-1.5">
+          <button id="btn-play-pause" class="py-1.5 px-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold transition flex items-center justify-center gap-1">
+            <span id="play-pause-text">Pause</span>
+          </button>
+          <button id="btn-reverse" class="py-1.5 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-cad-border text-xs font-medium transition">
+            Reverse
+          </button>
+          <button id="btn-reset" class="py-1.5 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-cad-border text-xs font-medium transition">
+            Reset
+          </button>
+        </div>
+        <div class="flex items-center justify-between pt-1">
+          <span class="text-[11px] text-slate-400">Speed Scale</span>
+          <div class="flex gap-1" id="speed-mult-group">
+            <button data-mult="0.25" class="speed-btn px-2 py-0.5 text-[11px] font-mono rounded bg-slate-800 text-slate-400 border border-cad-border hover:text-white">0.25x</button>
+            <button data-mult="0.5" class="speed-btn px-2 py-0.5 text-[11px] font-mono rounded bg-slate-800 text-slate-400 border border-cad-border hover:text-white">0.5x</button>
+            <button data-mult="1" class="speed-btn px-2 py-0.5 text-[11px] font-mono rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/50">1x</button>
+            <button data-mult="2" class="speed-btn px-2 py-0.5 text-[11px] font-mono rounded bg-slate-800 text-slate-400 border border-cad-border hover:text-white">2x</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. Global Parameters -->
+      <section class="bg-cad-card border border-cad-border rounded-xl p-3 space-y-3">
+        <h2 class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Global Parameters</h2>
+
+        <!-- Module m -->
+        <div class="space-y-1">
+          <div class="flex justify-between text-xs">
+            <label for="input-module" class="text-slate-300">Module (<span class="font-mono text-cyan-400">m</span>)</label>
+            <span class="font-mono text-cyan-300"><span id="val-module">4</span> mm</span>
+          </div>
+          <input id="input-module" type="range" min="1" max="10" step="0.5" value="4" class="w-full" />
+        </div>
+
+        <!-- Pressure Angle -->
+        <div class="flex items-center justify-between text-xs">
+          <label for="input-pressure" class="text-slate-300">Pressure Angle (<span class="font-mono text-cyan-400">&alpha;</span>)</label>
+          <select id="input-pressure" class="bg-cad-bg border border-cad-border rounded-md px-2 py-1 font-mono text-xs text-cyan-300 focus:outline-none">
+            <option value="14.5">14.5&deg;</option>
+            <option value="20" selected>20.0&deg; (ISO)</option>
+            <option value="25">25.0&deg;</option>
+          </select>
+        </div>
+
+        <!-- Input Speed N1 -->
+        <div class="space-y-1">
+          <div class="flex justify-between text-xs">
+            <label for="input-rpm" class="text-slate-300">Driver Speed (<span class="font-mono text-cyan-400">N1</span>)</label>
+            <span class="font-mono text-amber-300"><span id="val-rpm">30</span> RPM</span>
+          </div>
+          <input id="input-rpm" type="range" min="-120" max="120" step="5" value="30" class="w-full" />
+        </div>
+
+        <!-- Input Torque & Efficiency -->
+        <div class="grid grid-cols-2 gap-2.5 pt-0.5">
+          <div>
+            <label for="input-torque" class="block text-[11px] text-slate-400 mb-1">Torque T1 (N&middot;m)</label>
+            <input id="input-torque" type="number" min="0.5" max="1000" step="0.5" value="10" class="w-full bg-cad-bg border border-cad-border rounded-md px-2 py-1 font-mono text-xs text-emerald-300 focus:outline-none focus:border-cyan-500" />
+          </div>
+          <div>
+            <label for="input-eff" class="block text-[11px] text-slate-400 mb-1">Mesh Eff. &eta; (%)</label>
+            <input id="input-eff" type="number" min="50" max="100" step="1" value="98" class="w-full bg-cad-bg border border-cad-border rounded-md px-2 py-1 font-mono text-xs text-emerald-300 focus:outline-none focus:border-cyan-500" />
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. Selected Gear Inspector & Builder -->
+      <section class="bg-cad-card border border-cyan-500/30 rounded-xl p-3 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-[11px] font-semibold uppercase tracking-wider text-cyan-400">Gear Inspector</h2>
+          <span id="sel-gear-badge" class="font-mono text-xs font-bold px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300">G1 (Driver)</span>
+        </div>
+
+        <!-- Teeth Count Z -->
+        <div class="space-y-1">
+          <div class="flex justify-between items-center text-xs">
+            <label for="sel-teeth" class="text-slate-300">Teeth (<span class="font-mono text-cyan-400">Z</span>)</label>
+            <input id="sel-teeth-num" type="number" min="8" max="60" value="16" class="w-14 bg-cad-bg border border-cad-border rounded px-1.5 py-0.5 font-mono text-xs text-right text-white focus:outline-none focus:border-cyan-500" />
+          </div>
+          <input id="sel-teeth" type="range" min="8" max="60" step="1" value="16" class="w-full" />
+        </div>
+
+        <!-- Mesh Angle (only for meshing child gears) -->
+        <div id="mesh-angle-container" class="space-y-1">
+          <div class="flex justify-between text-xs">
+            <label for="sel-angle" class="text-slate-300">Mesh Angle (<span class="font-mono text-cyan-400">&theta;</span>)</label>
+            <span class="font-mono text-cyan-300"><span id="val-sel-angle">0</span>&deg;</span>
+          </div>
+          <input id="sel-angle" type="range" min="0" max="360" step="5" value="0" class="w-full" />
+        </div>
+
+        <!-- Color Picker -->
+        <div class="flex items-center justify-between text-xs">
+          <label for="sel-color" class="text-slate-300">Gear Color</label>
+          <div class="flex items-center gap-2">
+            <span id="val-sel-color" class="font-mono text-[11px] text-slate-400">#06b6d4</span>
+            <input id="sel-color" type="color" value="#06b6d4" class="w-7 h-6 rounded bg-transparent border border-cad-border cursor-pointer" />
+          </div>
+        </div>
+
+        <!-- Add / Delete Gear Buttons -->
+        <div class="space-y-1.5 pt-1 border-t border-cad-border">
+          <button id="btn-add-meshing" class="w-full py-1.5 px-2.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 text-xs font-semibold transition flex items-center justify-center gap-1.5">
+            <span>+ Add Meshing Gear</span>
+          </button>
+          <button id="btn-add-compound" class="w-full py-1.5 px-2.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40 text-xs font-semibold transition flex items-center justify-center gap-1.5">
+            <span>+ Add Compound (Coaxial) Gear</span>
+          </button>
+          <button id="btn-delete-gear" class="w-full py-1.5 px-2.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 text-xs font-medium transition disabled:opacity-40 disabled:cursor-not-allowed">
+            Delete Selected Gear
+          </button>
+        </div>
+      </section>
+
+      <!-- 4. CAD Overlay Toggles -->
+      <section class="bg-cad-card border border-cad-border rounded-xl p-3 space-y-2">
+        <h2 class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">CAD Overlays</h2>
+        <div class="grid grid-cols-1 gap-1.5 text-xs">
+          <label class="flex items-center gap-2 cursor-pointer text-slate-300 hover:text-white">
+            <input id="chk-pitch" type="checkbox" checked class="accent-cyan-500 rounded" />
+            <span>Pitch Circles (Dashed)</span>
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer text-slate-300 hover:text-white">
+            <input id="chk-base" type="checkbox" class="accent-cyan-500 rounded" />
+            <span>Base Circles</span>
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer text-slate-300 hover:text-white">
+            <input id="chk-dims" type="checkbox" checked class="accent-cyan-500 rounded" />
+            <span>Centerlines &amp; Center Distance (C)</span>
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer text-slate-300 hover:text-white">
+            <input id="chk-pressure-line" type="checkbox" checked class="accent-cyan-500 rounded" />
+            <span>Line of Action (Pressure Line)</span>
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer text-slate-300 hover:text-white">
+            <input id="chk-arrows" type="checkbox" checked class="accent-cyan-500 rounded" />
+            <span>Rotation Arrows (CW/CCW)</span>
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer text-slate-300 hover:text-white">
+            <input id="chk-details" type="checkbox" checked class="accent-cyan-500 rounded" />
+            <span>Hub Keyway &amp; Lightening Holes</span>
+          </label>
+        </div>
+      </section>
+    </aside>
+
+    <!-- ==================== CENTER VIEWPORT & ANALYTICS ==================== -->
+    <main class="flex-1 flex flex-col overflow-hidden min-w-0">
+
+      <!-- Interactive CAD SVG Viewport -->
+      <div id="viewport-container" class="relative flex-1 bg-cad-bg overflow-hidden">
+        <svg id="cad-svg" class="w-full h-full block"></svg>
+
+        <!-- Top-Left Viewport Legend -->
+        <div class="absolute top-3 left-3 pointer-events-none flex flex-wrap gap-2">
+          <div class="bg-cad-panel/85 backdrop-blur-sm border border-cad-border rounded-lg px-2.5 py-1.5 text-[11px] font-mono text-slate-300 flex items-center gap-3">
+            <span class="flex items-center gap-1.5"><span class="w-3 h-0.5 border-t border-dashed border-amber-400"></span>Pitch Circle</span>
+            <span class="flex items-center gap-1.5"><span class="w-3 h-0.5 bg-emerald-400"></span>Line of Action</span>
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full border border-cyan-400"></span>Selected</span>
+          </div>
+        </div>
+
+        <!-- Bottom-Right Zoom & Fit Controls -->
+        <div class="absolute bottom-3 right-3 flex items-center gap-1.5 bg-cad-panel/90 backdrop-blur-sm border border-cad-border rounded-lg p-1">
+          <span id="zoom-readout" class="px-2 font-mono text-[11px] text-slate-400">100%</span>
+          <button id="btn-fit-view" class="px-2.5 py-1 text-[11px] font-medium rounded bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-cad-border transition">
+            Fit to View
+          </button>
+        </div>
+      </div>
+
+      <!-- ==================== BOTTOM ENGINEERING ANALYTICS PANEL ==================== -->
+      <section class="bg-cad-panel border-t border-cad-border p-3 shrink-0 max-h-[34vh] overflow-y-auto">
+        <!-- KPI Summary Cards -->
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 mb-3">
+          <div class="bg-cad-card border border-cad-border rounded-lg px-2.5 py-1.5">
+            <div class="text-[10px] uppercase tracking-wider text-slate-400">Velocity Ratio (VR)</div>
+            <div id="kpi-vr" class="font-mono text-sm font-bold text-cyan-300">2.00 : 1</div>
+          </div>
+          <div class="bg-cad-card border border-cad-border rounded-lg px-2.5 py-1.5">
+            <div class="text-[10px] uppercase tracking-wider text-slate-400">Train Value (e)</div>
+            <div id="kpi-tv" class="font-mono text-sm font-bold text-cyan-300">0.500</div>
+          </div>
+          <div class="bg-cad-card border border-cad-border rounded-lg px-2.5 py-1.5">
+            <div class="text-[10px] uppercase tracking-wider text-slate-400">Output Speed</div>
+            <div id="kpi-out-rpm" class="font-mono text-sm font-bold text-amber-300">15.0 RPM CW</div>
+          </div>
+          <div class="bg-cad-card border border-cad-border rounded-lg px-2.5 py-1.5">
+            <div class="text-[10px] uppercase tracking-wider text-slate-400">Output Torque</div>
+            <div id="kpi-out-torque" class="font-mono text-sm font-bold text-emerald-300">19.21 N&middot;m</div>
+          </div>
+          <div class="bg-cad-card border border-cad-border rounded-lg px-2.5 py-1.5">
+            <div class="text-[10px] uppercase tracking-wider text-slate-400">Pitch Line Vel (v)</div>
+            <div id="kpi-plv" class="font-mono text-sm font-bold text-slate-200">0.101 m/s</div>
+          </div>
+          <div class="bg-cad-card border border-cad-border rounded-lg px-2.5 py-1.5">
+            <div class="text-[10px] uppercase tracking-wider text-slate-400">Gears / Meshes</div>
+            <div id="kpi-stages" class="font-mono text-sm font-bold text-slate-200">3 / 2</div>
+          </div>
+        </div>
+
+        <!-- Live Kinematics & Geometry Table -->
+        <div class="overflow-x-auto rounded-lg border border-cad-border">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="bg-cad-bg text-slate-400 font-mono text-[11px] border-b border-cad-border">
+                <th class="py-1.5 px-2.5">Gear</th>
+                <th class="py-1.5 px-2.5">Role</th>
+                <th class="py-1.5 px-2.5 text-right">Teeth (Z)</th>
+                <th class="py-1.5 px-2.5 text-right">Pitch Dia (d)</th>
+                <th class="py-1.5 px-2.5 text-right">Outer Dia (da)</th>
+                <th class="py-1.5 px-2.5 text-right">Speed (N)</th>
+                <th class="py-1.5 px-2.5 text-center">Dir</th>
+                <th class="py-1.5 px-2.5 text-right">Torque (T)</th>
+              </tr>
+            </thead>
+            <tbody id="kinematics-tbody" class="divide-y divide-cad-border font-mono">
+              <!-- Populated dynamically -->
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ==================== FORMULAS / VIVA GUIDE MODAL ==================== -->
+  <div id="formulas-modal" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+    <div class="bg-cad-panel border border-cad-border rounded-2xl max-w-2xl w-full max-h-[85vh] flex flex-col shadow-2xl">
+      <div class="flex items-center justify-between px-5 py-3.5 border-b border-cad-border">
+        <div>
+          <h3 class="text-base font-bold text-white">CAEG Gear Train Formulas &amp; Reference</h3>
+          <p class="text-xs text-slate-400">Standard ISO/BIS Involute Spur Gear Equations used in this Visualizer</p>
+        </div>
+        <button id="btn-close-modal" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="p-5 overflow-y-auto space-y-3 text-xs text-slate-300">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="bg-cad-card border border-cad-border rounded-xl p-3">
+            <div class="text-cyan-400 font-semibold mb-1">1. Pitch Circle Diameter (d)</div>
+            <div class="font-mono text-sm text-white mb-1">d = m &times; Z</div>
+            <p class="text-slate-400">Where <span class="font-mono text-slate-200">m</span> is Module (mm) and <span class="font-mono text-slate-200">Z</span> is Number of Teeth.</p>
+          </div>
+          <div class="bg-cad-card border border-cad-border rounded-xl p-3">
+            <div class="text-cyan-400 font-semibold mb-1">2. Center Distance (C)</div>
+            <div class="font-mono text-sm text-white mb-1">C = (d1 + d2) / 2 = m(Z1 + Z2) / 2</div>
+            <p class="text-slate-400">Exact distance between shaft centers of two externally meshing gears.</p>
+          </div>
+          <div class="bg-cad-card border border-cad-border rounded-xl p-3">
+            <div class="text-cyan-400 font-semibold mb-1">3. Addendum &amp; Dedendum</div>
+            <div class="font-mono text-sm text-white mb-1">da = d + 2m &nbsp;|&nbsp; df = d &minus; 2.5m</div>
+            <p class="text-slate-400">Standard full-depth ISO tooth: Addendum <span class="font-mono">a = 1.0m</span>, Dedendum <span class="font-mono">b = 1.25m</span>.</p>
+          </div>
+          <div class="bg-cad-card border border-cad-border rounded-xl p-3">
+            <div class="text-cyan-400 font-semibold mb-1">4. Base Circle &amp; Involute</div>
+            <div class="font-mono text-sm text-white mb-1">rb = r &middot; cos(&alpha;) &nbsp;|&nbsp; inv(&alpha;) = tan(&alpha;) &minus; &alpha;</div>
+            <p class="text-slate-400">Involute curve is traced from the base circle outward to the addendum circle.</p>
+          </div>
+          <div class="bg-cad-card border border-cad-border rounded-xl p-3">
+            <div class="text-amber-400 font-semibold mb-1">5. Velocity Ratio &amp; Train Value</div>
+            <div class="font-mono text-sm text-white mb-1">VR = N_in / N_out &nbsp;|&nbsp; e = 1 / VR</div>
+            <p class="text-slate-400">For compound trains: <span class="font-mono">e = (&Pi; Z_drivers) / (&Pi; Z_driven)</span>.</p>
+          </div>
+          <div class="bg-cad-card border border-cad-border rounded-xl p-3">
+            <div class="text-emerald-400 font-semibold mb-1">6. Output Torque &amp; Pitch Velocity</div>
+            <div class="font-mono text-sm text-white mb-1">T_out = T_in &times; |VR| &times; &eta;^k</div>
+            <p class="text-slate-400">Where <span class="font-mono">&eta;</span> is mesh efficiency and <span class="font-mono">k</span> is number of meshing stages. <span class="font-mono">v = &pi;dN / 60000</span> (m/s).</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== TOAST NOTIFICATION ==================== -->
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 bg-cyan-600 text-white text-xs font-medium px-4 py-2 rounded-full shadow-lg opacity-0 pointer-events-none transition-opacity duration-300 z-50">
+    Exported successfully!
+  </div>
+
+  <!-- ==================== APPLICATION SCRIPT ==================== -->
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. STATE & PRESETS
+      // =========================================================================
+      const COLOR_PALETTE = ['#06b6d4', '#f59e0b', '#10b981', '#8b5cf6', '#ec4899', '#3b82f6', '#ef4444'];
+
+      const PRESETS = {
+        simple_idler: [
+          { id: 1, teeth: 16, parentId: null, type: 'driver', meshAngleDeg: 0, color: '#06b6d4' },
+          { id: 2, teeth: 24, parentId: 1, type: 'mesh', meshAngleDeg: 0, color: '#f59e0b' },
+          { id: 3, teeth: 32, parentId: 2, type: 'mesh', meshAngleDeg: 0, color: '#10b981' },
+        ],
+        compound_reducer: [
+          { id: 1, teeth: 14, parentId: null, type: 'driver', meshAngleDeg: 0, color: '#06b6d4' },
+          { id: 2, teeth: 36, parentId: 1, type: 'mesh', meshAngleDeg: 0, color: '#f59e0b' },
+          { id: 3, teeth: 14, parentId: 2, type: 'compound', meshAngleDeg: 0, color: '#8b5cf6' },
+          { id: 4, teeth: 36, parentId: 3, type: 'mesh', meshAngleDeg: 0, color: '#10b981' },
+        ],
+        reverted_coaxial: [
+          { id: 1, teeth: 16, parentId: null, type: 'driver', meshAngleDeg: 0, color: '#06b6d4' },
+          { id: 2, teeth: 32, parentId: 1, type: 'mesh', meshAngleDeg: 0, color: '#f59e0b' },
+          { id: 3, teeth: 24, parentId: 2, type: 'compound', meshAngleDeg: 0, color: '#8b5cf6' },
+          { id: 4, teeth: 24, parentId: 3, type: 'mesh', meshAngleDeg: 180, color: '#10b981' },
+        ],
+        overdrive: [
+          { id: 1, teeth: 40, parentId: null, type: 'driver', meshAngleDeg: 0, color: '#06b6d4' },
+          { id: 2, teeth: 16, parentId: 1, type: 'mesh', meshAngleDeg: 0, color: '#ec4899' },
+        ]
+      };
+
+      const state = {
+        module: 4,              // mm
+        pressureAngleDeg: 20,   // degrees
+        inputRpm: 30,           // RPM (positive = CW in SVG coordinates)
+        inputTorque: 10,        // N·m
+        efficiency: 98,         // % per mesh
+        isPlaying: true,
+        speedMult: 1,
+        simTime: 0,             // seconds
+        selectedGearId: 1,
+        nextGearId: 4,
+        overlays: {
+          pitch: true,
+          base: false,
+          dims: true,
+          pressureLine: true,
+          arrows: true,
+          details: true,
+        },
+        gears: []
+      };
+
+      // Computed kinematics & geometry cache
+      let computedGears = [];
+      let gearMap = new Map();
+
+      // D3 references
+      let svg, rootG, gridG, overlaysBackG, gearsG, overlaysFrontG, zoomBehavior;
+      let lastFrameTime = performance.now();
+
+      // =========================================================================
+      // 2. INVOLUTE GEAR GEOMETRY ENGINE
+      // =========================================================================
+
+      /**
+       * Generates exact involute spur gear tooth profile points in local coordinates (mm).
+       * At angle = 0, a tooth peak is centered on the +X axis.
+       */
+      function generateInvoluteGearPoints(m, Z, alphaDeg) {
+        const alpha = (alphaDeg * Math.PI) / 180;
+        const r = (m * Z) / 2;                    // Pitch radius
+        const rb = r * Math.cos(alpha);           // Base radius
+        const ra = r + m;                         // Addendum (outer) radius
+        const rf = Math.max(r - 1.25 * m, 0.2 * r); // Dedendum (root) radius
+
+        const pitchAngle = (2 * Math.PI) / Z;
+        const halfToothPitch = Math.PI / (2 * Z);
+        const invAlpha = Math.tan(alpha) - alpha;
+        const halfToothBase = halfToothPitch + invAlpha;
+
+        const rStart = Math.max(rb, rf);
+        const flankSteps = 7; // Smooth involute curve per flank
+        const points = [];
+
+        for (let k = 0; k < Z; k++) {
+          const thetaCenter = k * pitchAngle;
+
+          // Root point before right flank
+          if (rf < rb) {
+            const rootAngleRight = thetaCenter - halfToothBase;
+            points.push([rf * Math.cos(rootAngleRight), rf * Math.sin(rootAngleRight)]);
+          }
+
+          // Right flank (from base/root up to addendum)
+          for (let i = 0; i <= flankSteps; i++) {
+            const rho = rStart + ((ra - rStart) * i) / flankSteps;
+            const phi = Math.acos(Math.min(1, rb / rho));
+            const invPhi = Math.tan(phi) - phi;
+            const angle = thetaCenter - (halfToothBase - invPhi);
+            points.push([rho * Math.cos(angle), rho * Math.sin(angle)]);
+          }
+
+          // Left flank (from addendum down to base/root)
+          for (let i = flankSteps; i >= 0; i--) {
+            const rho = rStart + ((ra - rStart) * i) / flankSteps;
+            const phi = Math.acos(Math.min(1, rb / rho));
+            const invPhi = Math.tan(phi) - phi;
+            const angle = thetaCenter + (halfToothBase - invPhi);
+            points.push([rho * Math.cos(angle), rho * Math.sin(angle)]);
+          }
+
+          // Root point after left flank
+          if (rf < rb) {
+            const rootAngleLeft = thetaCenter + halfToothBase;
+            points.push([rf * Math.cos(rootAngleLeft), rf * Math.sin(rootAngleLeft)]);
+          }
+
+          // Midpoint in the root valley for clean root arc
+          const valleyAngle = thetaCenter + pitchAngle / 2;
+          points.push([rf * Math.cos(valleyAngle), rf * Math.sin(valleyAngle)]);
+        }
+
+        return { points, r, rb, ra, rf };
+      }
+
+      /**
+       * Converts an array of [x, y] points into a closed SVG path string.
+       */
+      function pointsToSvgPath(points) {
+        if (!points.length) return '';
+        let d = `M ${points[0][0].toFixed(3)} ${points[0][1].toFixed(3)}`;
+        for (let i = 1; i < points.length; i++) {
+          d += ` L ${points[i][0].toFixed(3)} ${points[i][1].toFixed(3)}`;
+        }
+        return d + ' Z';
+      }
+
+      // =========================================================================
+      // 3. KINEMATICS & EXACT MESHING PHASE SOLVER
+      // =========================================================================
+
+      function computeGearTrain() {
+        const m = state.module;
+        const alphaDeg = state.pressureAngleDeg;
+        const eff = state.efficiency / 100;
+
+        computedGears = [];
+        gearMap = new Map();
+
+        // Determine roles (Driver, Idler, Compound, Driven)
+        const childCounts = new Map();
+        state.gears.forEach(g => {
+          if (g.parentId !== null) {
+            childCounts.set(g.parentId, (childCounts.get(g.parentId) || 0) + 1);
+          }
+        });
+
+        state.gears.forEach((g, index) => {
+          const geom = generateInvoluteGearPoints(m, g.teeth, alphaDeg);
+          const item = {
+            ...g,
+            ...geom,
+            d: 2 * geom.r,
+            da: 2 * geom.ra,
+            df: 2 * geom.rf,
+            db: 2 * geom.rb,
+            x: 0,
+            y: 0,
+            rpm: 0,
+            omega: 0,        // rad/s
+            phase0: 0,       // initial phase offset (rad) for exact tooth meshing
+            torque: 0,
+            meshDepth: 0,    // number of meshing stages from driver
+            role: 'Driven'
+          };
+
+          if (g.parentId === null) {
+            item.x = 0;
+            item.y = 0;
+            item.rpm = state.inputRpm;
+            item.omega = (state.inputRpm * 2 * Math.PI) / 60;
+            item.phase0 = 0;
+            item.torque = state.inputTorque;
+            item.meshDepth = 0;
+            item.role = 'Driver';
+          } else {
+            const parent = gearMap.get(g.parentId);
+            if (!parent) return;
+
+            if (g.type === 'compound') {
+              // Coaxial on the exact same shaft as parent
+              item.x = parent.x;
+              item.y = parent.y;
+              item.rpm = parent.rpm;
+              item.omega = parent.omega;
+              item.phase0 = parent.phase0;
+              item.torque = parent.torque;
+              item.meshDepth = parent.meshDepth;
+              item.role = 'Compound';
+            } else {
+              // External meshing gear
+              const theta = (g.meshAngleDeg * Math.PI) / 180;
+              const C = parent.r + item.r;
+              item.x = parent.x + C * Math.cos(theta);
+              item.y = parent.y + C * Math.sin(theta);
+
+              // Angular velocity reverses and scales by Z_parent / Z_item
+              item.rpm = -parent.rpm * (parent.teeth / item.teeth);
+              item.omega = (item.rpm * 2 * Math.PI) / 60;
+
+              // Exact tooth interlocking phase formula:
+              // (theta - phi_A) * Z_A + (theta + pi - phi_B) * Z_B = pi
+              item.phase0 = theta + Math.PI - (Math.PI - (theta - parent.phase0) * parent.teeth) / item.teeth;
+
+              item.meshDepth = parent.meshDepth + 1;
+              item.torque = parent.torque * (item.teeth / parent.teeth) * eff;
+
+              // Role classification
+              const hasChildren = (childCounts.get(g.id) || 0) > 0;
+              item.role = hasChildren ? 'Idler / Interm.' : 'Driven';
+            }
+          }
+
+          computedGears.push(item);
+          gearMap.set(item.id, item);
+        });
+      }
+
+      // =========================================================================
+      // 4. D3.JS CAD RENDERING
+      // =========================================================================
+
+      function initViewport() {
+        svg = d3.select('#cad-svg');
+        svg.selectAll('*').remove();
+
+        // Defs for CAD grid pattern and arrowheads
+        const defs = svg.append('defs');
+
+        // Small 10mm grid + Major 50mm grid
+        const smallGrid = defs.append('pattern')
+          .attr('id', 'cad-grid-small')
+          .attr('width', 10)
+          .attr('height', 10)
+          .attr('patternUnits', 'userSpaceOnUse');
+        smallGrid.append('path')
+          .attr('d', 'M 10 0 L 0 0 0 10')
+          .attr('fill', 'none')
+          .attr('stroke', '#1e293b')
+          .attr('stroke-width', 0.4)
+          .attr('opacity', 0.55);
+
+        const majorGrid = defs.append('pattern')
+          .attr('id', 'cad-grid-major')
+          .attr('width', 50)
+          .attr('height', 50)
+          .attr('patternUnits', 'userSpaceOnUse');
+        majorGrid.append('rect')
+          .attr('width', 50)
+          .attr('height', 50)
+          .attr('fill', 'url(#cad-grid-small)');
+        majorGrid.append('path')
+          .attr('d', 'M 50 0 L 0 0 0 50')
+          .attr('fill', 'none')
+          .attr('stroke', '#334155')
+          .attr('stroke-width', 0.8)
+          .attr('opacity', 0.65);
+
+        // Dimension arrowhead marker
+        defs.append('marker')
+          .attr('id', 'dim-arrow')
+          .attr('viewBox', '0 0 10 10')
+          .attr('refX', 5)
+          .attr('refY', 5)
+          .attr('markerWidth', 6)
+          .attr('markerHeight', 6)
+          .attr('orient', 'auto-start-reverse')
+          .append('path')
+          .attr('d', 'M 0 1.5 L 10 5 L 0 8.5 z')
+          .attr('fill', '#94a3b8');
+
+        rootG = svg.append('g').attr('class', 'cad-root');
+
+        // Huge blueprint grid background inside zoomable group
+        gridG = rootG.append('g').attr('class', 'cad-grid');
+        gridG.append('rect')
+          .attr('x', -5000)
+          .attr('y', -5000)
+          .attr('width', 10000)
+          .attr('height', 10000)
+          .attr('fill', 'url(#cad-grid-major)');
+
+        overlaysBackG = rootG.append('g').attr('class', 'overlays-back');
+        gearsG = rootG.append('g').attr('class', 'gears-layer');
+        overlaysFrontG = rootG.append('g').attr('class', 'overlays-front');
+
+        zoomBehavior = d3.zoom()
+          .scaleExtent([0.2, 8])
+          .on('zoom', (event) => {
+            rootG.attr('transform', event.transform);
+            document.getElementById('zoom-readout').textContent = Math.round(event.transform.k * 100) + '%';
+          });
+
+        svg.call(zoomBehavior);
+      }
+
+      function renderGearTrain() {
+        computeGearTrain();
+        overlaysBackG.selectAll('*').remove();
+        gearsG.selectAll('*').remove();
+        overlaysFrontG.selectAll('*').remove();
+
+        const alphaRad = (state.pressureAngleDeg * Math.PI) / 180;
+
+        // 1. Render Gears
+        computedGears.forEach((g) => {
+          const isSelected = g.id === state.selectedGearId;
+          const isCompound = g.type === 'compound';
+
+          const gWrap = gearsG.append('g')
+            .attr('class', 'gear-group')
+            .attr('data-id', g.id)
+            .attr('transform', `translate(${g.x}, ${g.y})`)
+            .on('click', (event) => {
+              event.stopPropagation();
+              selectGear(g.id);
+            });
+
+          // Rotating sub-group (updated at 60fps via transform)
+          const rotG = gWrap.append('g')
+            .attr('class', 'gear-rotor')
+            .attr('id', `gear-rotor-${g.id}`);
+
+          // Main involute tooth profile
+          rotG.append('path')
+            .attr('d', pointsToSvgPath(g.points))
+            .attr('fill', g.color)
+            .attr('fill-opacity', isCompound ? 0.35 : 0.22)
+            .attr('stroke', isSelected ? '#ffffff' : g.color)
+            .attr('stroke-width', isSelected ? 1.8 : 1.2)
+            .attr('stroke-linejoin', 'round');
+
+          // Hub, Bore, Keyway & Lightening Holes
+          const boreR = Math.min(g.rf * 0.32, state.module * 2.2);
+          if (state.overlays.details) {
+            // Lightening holes for larger gears
+            if (g.rf > boreR * 2.3) {
+              const holeRingR = (boreR + g.rf) * 0.52;
+              const holeR = Math.min((g.rf - boreR) * 0.26, holeRingR * 0.35);
+              const numHoles = g.teeth >= 28 ? 6 : 4;
+              for (let i = 0; i < numHoles; i++) {
+                const a = (i * 2 * Math.PI) / numHoles;
+                rotG.append('circle')
+                  .attr('cx', holeRingR * Math.cos(a))
+                  .attr('cy', holeRingR * Math.sin(a))
+                  .attr('r', holeR)
+                  .attr('fill', '#0b1120')
+                  .attr('stroke', g.color)
+                  .attr('stroke-opacity', 0.6)
+                  .attr('stroke-width', 0.8);
+              }
+            }
+
+            // Hub ring
+            rotG.append('circle')
+              .attr('r', boreR * 1.45)
+              .attr('fill', g.color)
+              .attr('fill-opacity', 0.25)
+              .attr('stroke', g.color)
+              .attr('stroke-width', 0.8);
+
+            // Shaft Bore
+            rotG.append('circle')
+              .attr('r', boreR)
+              .attr('fill', '#0b1120')
+              .attr('stroke', '#94a3b8')
+              .attr('stroke-width', 0.9);
+
+            // Keyway notch
+            const kw = boreR * 0.45;
+            const kh = boreR * 0.35;
+            rotG.append('rect')
+              .attr('x', -kw / 2)
+              .attr('y', -boreR - kh * 0.7)
+              .attr('width', kw)
+              .attr('height', kh)
+              .attr('fill', '#0b1120')
+              .attr('stroke', '#94a3b8')
+              .attr('stroke-width', 0.7);
+          } else {
+            // Simple center bore
+            rotG.append('circle')
+              .attr('r', Math.max(2, boreR * 0.6))
+              .attr('fill', '#0b1120')
+              .attr('stroke', '#94a3b8')
+              .attr('stroke-width', 0.8);
+          }
+
+          // Pitch Circle Overlay
+          if (state.overlays.pitch) {
+            gWrap.append('circle')
+              .attr('r', g.r)
+              .attr('fill', 'none')
+              .attr('stroke', '#f59e0b')
+              .attr('stroke-width', 0.9)
+              .attr('stroke-dasharray', '4,3')
+              .attr('opacity', 0.85)
+              .attr('pointer-events', 'none');
+          }
+
+          // Base Circle Overlay
+          if (state.overlays.base) {
+            gWrap.append('circle')
+              .attr('r', g.rb)
+              .attr('fill', 'none')
+              .attr('stroke', '#38bdf8')
+              .attr('stroke-width', 0.7)
+              .attr('stroke-dasharray', '2,2')
+              .attr('opacity', 0.7)
+              .attr('pointer-events', 'none');
+          }
+
+          // Rotation Direction Arrow (CW / CCW)
+          if (state.overlays.arrows && Math.abs(g.rpm) > 0.01) {
+            const arrowR = Math.max(boreR * 1.85, g.rf * 0.55);
+            const isCW = g.rpm > 0;
+            const startAng = isCW ? -Math.PI * 0.75 : -Math.PI * 0.25;
+            const endAng = isCW ? -Math.PI * 0.25 : -Math.PI * 0.75;
+            const x1 = arrowR * Math.cos(startAng);
+            const y1 = arrowR * Math.sin(startAng);
+            const x2 = arrowR * Math.cos(endAng);
+            const y2 = arrowR * Math.sin(endAng);
+            const sweep = isCW ? 1 : 0;
+
+            gWrap.append('path')
+              .attr('d', `M ${x1} ${y1} A ${arrowR} ${arrowR} 0 0 ${sweep} ${x2} ${y2}`)
+              .attr('fill', 'none')
+              .attr('stroke', '#e2e8f0')
+              .attr('stroke-width', 1.1)
+              .attr('marker-end', 'url(#dim-arrow)')
+              .attr('opacity', 0.85)
+              .attr('pointer-events', 'none');
+          }
+
+          // Gear Label Badge
+          const labelY = isCompound ? boreR * 2.1 + 7 : -boreR * 1.6 - 5;
+          overlaysFrontG.append('text')
+            .attr('x', g.x)
+            .attr('y', g.y + labelY)
+            .attr('text-anchor', 'middle')
+            .attr('fill', isSelected ? '#ffffff' : '#cbd5e1')
+            .attr('font-family', 'JetBrains Mono, monospace')
+            .attr('font-size', 8.5)
+            .attr('font-weight', isSelected ? '700' : '500')
+            .attr('pointer-events', 'none')
+            .text(`G${g.id} (Z=${g.teeth})`);
+        });
+
+        // 2. Render Centerlines, Center Distance Dimensions & Line of Action
+        computedGears.forEach((g) => {
+          // Shaft center crosshairs
+          if (state.overlays.dims) {
+            const crossLen = Math.min(g.r * 0.5, 18);
+            overlaysFrontG.append('line')
+              .attr('x1', g.x - crossLen).attr('y1', g.y)
+              .attr('x2', g.x + crossLen).attr('y2', g.y)
+              .attr('stroke', '#64748b').attr('stroke-width', 0.7)
+              .attr('stroke-dasharray', '6,2,1.5,2');
+            overlaysFrontG.append('line')
+              .attr('x1', g.x).attr('y1', g.y - crossLen)
+              .attr('x2', g.x).attr('y2', g.y + crossLen)
+              .attr('stroke', '#64748b').attr('stroke-width', 0.7)
+              .attr('stroke-dasharray', '6,2,1.5,2');
+          }
+
+          if (g.parentId !== null && g.type === 'mesh') {
+            const p = gearMap.get(g.parentId);
+            if (!p) return;
+
+            const dx = g.x - p.x;
+            const dy = g.y - p.y;
+            const C = Math.hypot(dx, dy);
+            const theta = Math.atan2(dy, dx);
+
+            // Pitch Point
+            const px = p.x + p.r * Math.cos(theta);
+            const py = p.y + p.r * Math.sin(theta);
+
+            // Center-distance dimension line offset perpendicular to center line
+            if (state.overlays.dims) {
+              const offset = Math.max(p.ra, g.ra) + 14;
+              const nx = -Math.sin(theta);
+              const ny = Math.cos(theta);
+
+              const x1 = p.x + nx * offset;
+              const y1 = p.y + ny * offset;
+              const x2 = g.x + nx * offset;
+              const y2 = g.y + ny * offset;
+
+              // Extension lines
+              overlaysFrontG.append('line')
+                .attr('x1', p.x).attr('y1', p.y).attr('x2', x1).attr('y2', y1)
+                .attr('stroke', '#475569').attr('stroke-width', 0.6).attr('stroke-dasharray', '2,2');
+              overlaysFrontG.append('line')
+                .attr('x1', g.x).attr('y1', g.y).attr('x2', x2).attr('y2', y2)
+                .attr('stroke', '#475569').attr('stroke-width', 0.6).attr('stroke-dasharray', '2,2');
+
+              // Dimension line with arrows
+              overlaysFrontG.append('line')
+                .attr('x1', x1).attr('y1', y1).attr('x2', x2).attr('y2', y2)
+                .attr('stroke', '#94a3b8').attr('stroke-width', 0.8)
+                .attr('marker-start', 'url(#dim-arrow)')
+                .attr('marker-end', 'url(#dim-arrow)');
+
+              // Dimension label
+              const mx = (x1 + x2) / 2 + nx * 7;
+              const my = (y1 + y2) / 2 + ny * 7;
+              overlaysFrontG.append('text')
+                .attr('x', mx).attr('y', my)
+                .attr('text-anchor', 'middle')
+                .attr('dominant-baseline', 'middle')
+                .attr('fill', '#94a3b8')
+                .attr('font-family', 'JetBrains Mono, monospace')
+                .attr('font-size', 8)
+                .text(`C=${C.toFixed(1)}mm`);
+            }
+
+            // Line of Action (Pressure Line) passing through Pitch Point
+            if (state.overlays.pressureLine) {
+              const sign = p.rpm >= 0 ? 1 : -1;
+              const loaAngle = theta + Math.PI / 2 - sign * alphaRad;
+              const halfLen = Math.min(p.r, g.r) * 0.85;
+
+              overlaysFrontG.append('line')
+                .attr('x1', px - halfLen * Math.cos(loaAngle))
+                .attr('y1', py - halfLen * Math.sin(loaAngle))
+                .attr('x2', px + halfLen * Math.cos(loaAngle))
+                .attr('y2', py + halfLen * Math.sin(loaAngle))
+                .attr('stroke', '#10b981')
+                .attr('stroke-width', 1.2)
+                .attr('opacity', 0.9);
+
+              // Pitch point marker
+              overlaysFrontG.append('circle')
+                .attr('cx', px).attr('cy', py).attr('r', 2.2)
+                .attr('fill', '#10b981')
+                .attr('stroke', '#0b1120')
+                .attr('stroke-width', 0.6);
+            }
+          }
+        });
+
+        updateGearTransforms();
+        updateAnalyticsUI();
+        updateInspectorUI();
+      }
+
+      /**
+       * Fast 60fps transform update — rotates each gear without rebuilding SVG paths.
+       */
+      function updateGearTransforms() {
+        computedGears.forEach((g) => {
+          const angleRad = g.phase0 + g.omega * state.simTime;
+          const angleDeg = (angleRad * 180) / Math.PI;
+          const el = document.getElementById(`gear-rotor-${g.id}`);
+          if (el) {
+            el.setAttribute('transform', `rotate(${angleDeg.toFixed(3)})`);
+          }
+        });
+      }
+
+      function fitToView() {
+        if (!computedGears.length) return;
+        const container = document.getElementById('viewport-container');
+        const width = container.clientWidth || 800;
+        const height = container.clientHeight || 500;
+
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        computedGears.forEach((g) => {
+          minX = Math.min(minX, g.x - g.ra - 25);
+          maxX = Math.max(maxX, g.x + g.ra + 25);
+          minY = Math.min(minY, g.y - g.ra - 25);
+          maxY = Math.max(maxY, g.y + g.ra + 25);
+        });
+
+        const bw = Math.max(maxX - minX, 50);
+        const bh = Math.max(maxY - minY, 50);
+        const scale = Math.min((width * 0.86) / bw, (height * 0.84) / bh, 3.5);
+        const cx = (minX + maxX) / 2;
+        const cy = (minY + maxY) / 2;
+
+        const transform = d3.zoomIdentity
+          .translate(width / 2 - cx * scale, height / 2 - cy * scale)
+          .scale(scale);
+
+        svg.transition().duration(350).call(zoomBehavior.transform, transform);
+      }
+
+      // =========================================================================
+      // 5. UI SYNCHRONIZATION (ANALYTICS & INSPECTOR)
+      // =========================================================================
+
+      function updateAnalyticsUI() {
+        if (!computedGears.length) return;
+        const driver = computedGears[0];
+        const output = computedGears[computedGears.length - 1];
+
+        const vr = Math.abs(output.rpm) > 1e-6 ? Math.abs(driver.rpm / output.rpm) : 0;
+        const tv = Math.abs(driver.rpm) > 1e-6 ? Math.abs(output.rpm / driver.rpm) : 0;
+        const outDir = output.rpm >= 0 ? 'CW' : 'CCW';
+
+        // Pitch Line Velocity of Driver (m/s): v = pi * d(mm) * |N(rpm)| / 60000
+        const plv = (Math.PI * driver.d * Math.abs(driver.rpm)) / 60000;
+        const meshCount = computedGears.filter(g => g.type === 'mesh').length;
+
+        document.getElementById('kpi-vr').textContent = `${vr.toFixed(2)} : 1`;
+        document.getElementById('kpi-tv').textContent = tv.toFixed(3);
+        document.getElementById('kpi-out-rpm').textContent = `${Math.abs(output.rpm).toFixed(1)} RPM ${outDir}`;
+        document.getElementById('kpi-out-torque').textContent = `${output.torque.toFixed(2)} N·m`;
+        document.getElementById('kpi-plv').textContent = `${plv.toFixed(3)} m/s`;
+        document.getElementById('kpi-stages').textContent = `${computedGears.length} / ${meshCount}`;
+
+        // Populate Table
+        const tbody = document.getElementById('kinematics-tbody');
+        tbody.innerHTML = '';
+        computedGears.forEach((g) => {
+          const isSel = g.id === state.selectedGearId;
+          const dir = g.rpm >= 0 ? 'CW' : 'CCW';
+          const tr = document.createElement('tr');
+          tr.className = `cursor-pointer transition ${isSel ? 'bg-cyan-500/15 text-white' : 'hover:bg-slate-800/60 text-slate-300'}`;
+          tr.onclick = () => selectGear(g.id);
+
+          tr.innerHTML = `
+            <td class="py-1.5 px-2.5 font-semibold flex items-center gap-1.5">
+              <span class="w-2.5 h-2.5 rounded-full inline-block" style="background:${g.color}"></span>
+              G${g.id}
+            </td>
+            <td class="py-1.5 px-2.5 text-slate-400 font-sans text-[11px]">${g.role}</td>
+            <td class="py-1.5 px-2.5 text-right">${g.teeth}</td>
+            <td class="py-1.5 px-2.5 text-right">${g.d.toFixed(1)} mm</td>
+            <td class="py-1.5 px-2.5 text-right">${g.da.toFixed(1)} mm</td>
+            <td class="py-1.5 px-2.5 text-right text-amber-300">${Math.abs(g.rpm).toFixed(1)}</td>
+            <td class="py-1.5 px-2.5 text-center">
+              <span class="px-1.5 py-0.5 rounded text-[10px] ${dir === 'CW' ? 'bg-cyan-500/15 text-cyan-300' : 'bg-purple-500/15 text-purple-300'}">${dir}</span>
+            </td>
+            <td class="py-1.5 px-2.5 text-right text-emerald-300">${g.torque.toFixed(2)}</td>
+          `;
+          tbody.appendChild(tr);
+        });
+      }
+
+      function updateInspectorUI() {
+        const g = state.gears.find(item => item.id === state.selectedGearId);
+        if (!g) return;
+        const comp = gearMap.get(g.id);
+
+        document.getElementById('sel-gear-badge').textContent = `G${g.id} (${comp ? comp.role : g.type})`;
+        document.getElementById('sel-teeth').value = g.teeth;
+        document.getElementById('sel-teeth-num').value = g.teeth;
+        document.getElementById('sel-color').value = g.color;
+        document.getElementById('val-sel-color').textContent = g.color;
+
+        const angleBox = document.getElementById('mesh-angle-container');
+        if (g.type === 'mesh') {
+          angleBox.classList.remove('hidden');
+          document.getElementById('sel-angle').value = g.meshAngleDeg;
+          document.getElementById('val-sel-angle').textContent = g.meshAngleDeg;
+        } else {
+          angleBox.classList.add('hidden');
+        }
+
+        document.getElementById('btn-delete-gear').disabled = (g.parentId === null);
+      }
+
+      function selectGear(id) {
+        state.selectedGearId = id;
+        renderGearTrain();
+      }
+
+      // =========================================================================
+      // 6. REAL CAD EXPORTS (DXF, SVG, CSV)
+      // =========================================================================
+
+      function showToast(msg) {
+        const toast = document.getElementById('toast');
+        toast.textContent = msg;
+        toast.classList.remove('opacity-0');
+        setTimeout(() => toast.classList.add('opacity-0'), 2400);
+      }
+
+      function downloadFile(filename, content, mimeType) {
+        const blob = new Blob([content], { type: mimeType });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }
+
+      /**
+       * Generates a valid AutoCAD R12 (AC1009) ASCII DXF file with separate CAD layers:
+       * GEAR_PROFILE (involute closed polylines + bore), PITCH_CIRCLE, CENTERLINES.
+       */
+      function exportDXF() {
+        const lines = [];
+        const add = (code, val) => { lines.push(String(code), String(val)); };
+
+        // HEADER
+        add(0, 'SECTION');
+        add(2, 'HEADER');
+        add(9, '$ACADVER');
+        add(1, 'AC1009');
+        add(9, '$INSUNITS');
+        add(70, 4); // Millimeters
+        add(0, 'ENDSEC');
+
+        // TABLES (Layers)
+        add(0, 'SECTION');
+        add(2, 'TABLES');
+        add(0, 'TABLE');
+        add(2, 'LAYER');
+        add(70, 3);
+
+        const layers = [
+          { name: 'GEAR_PROFILE', color: 4 }, // Cyan
+          { name: 'PITCH_CIRCLE', color: 2 }, // Yellow
+          { name: 'CENTERLINES', color: 8 }   // Gray
+        ];
+        layers.forEach(l => {
+          add(0, 'LAYER');
+          add(2, l.name);
+          add(70, 0);
+          add(62, l.color);
+          add(6, 'CONTINUOUS');
+        });
+
+        add(0, 'ENDTAB');
+        add(0, 'ENDSEC');
+
+        // ENTITIES
+        add(0, 'SECTION');
+        add(2, 'ENTITIES');
+
+        computedGears.forEach((g) => {
+          const angleRad = g.phase0 + g.omega * state.simTime;
+          const cosA = Math.cos(angleRad);
+          const sinA = Math.sin(angleRad);
+
+          // 1. Involute Profile as Closed POLYLINE (flip Y for standard CAD Cartesian coords)
+          add(0, 'POLYLINE');
+          add(8, 'GEAR_PROFILE');
+          add(66, 1);
+          add(70, 1); // Closed polyline
+
+          g.points.forEach(([px, py]) => {
+            const wx = g.x + (px * cosA - py * sinA);
+            const wy = -(g.y + (px * sinA + py * cosA));
+            add(0, 'VERTEX');
+            add(8, 'GEAR_PROFILE');
+            add(10, wx.toFixed(4));
+            add(20, wy.toFixed(4));
+            add(30, '0.0');
+          });
+          add(0, 'SEQEND');
+
+          // 2. Shaft Bore Circle
+          const boreR = Math.min(g.rf * 0.32, state.module * 2.2);
+          add(0, 'CIRCLE');
+          add(8, 'GEAR_PROFILE');
+          add(10, g.x.toFixed(4));
+          add(20, (-g.y).toFixed(4));
+          add(30, '0.0');
+          add(40, boreR.toFixed(4));
+
+          // 3. Pitch Circle
+          add(0, 'CIRCLE');
+          add(8, 'PITCH_CIRCLE');
+          add(10, g.x.toFixed(4));
+          add(20, (-g.y).toFixed(4));
+          add(30, '0.0');
+          add(40, g.r.toFixed(4));
+
+          // 4. Centerlines Crosshair
+          const cl = Math.min(g.r * 0.5, 18);
+          add(0, 'LINE');
+          add(8, 'CENTERLINES');
+          add(10, (g.x - cl).toFixed(4)); add(20, (-g.y).toFixed(4)); add(30, '0.0');
+          add(11, (g.x + cl).toFixed(4)); add(21, (-g.y).toFixed(4)); add(31, '0.0');
+
+          add(0, 'LINE');
+          add(8, 'CENTERLINES');
+          add(10, g.x.toFixed(4)); add(20, (-g.y - cl).toFixed(4)); add(30, '0.0');
+          add(11, g.x.toFixed(4)); add(21, (-g.y + cl).toFixed(4)); add(31, '0.0');
+        });
+
+        add(0, 'ENDSEC');
+        add(0, 'EOF');
+
+        downloadFile('gear_train_EL16.dxf', lines.join('\r\n'), 'application/dxf');
+        showToast('Exported AutoCAD DXF (gear_train_EL16.dxf)');
+      }
+
+      function exportSVG() {
+        const svgEl = document.getElementById('cad-svg');
+        const clone = svgEl.cloneNode(true);
+        clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+        clone.style.background = '#0b1120';
+        const serializer = new XMLSerializer();
+        const source = serializer.serializeToString(clone);
+        downloadFile('gear_train_EL16.svg', source, 'image/svg+xml;charset=utf-8');
+        showToast('Exported Vector SVG (gear_train_EL16.svg)');
+      }
+
+      function exportCSV() {
+        const rows = [
+          ['CAD Gear Train Visualizer (EL-16) - Kinematics & Geometry Report'],
+          ['Module (mm)', state.module, 'Pressure Angle (deg)', state.pressureAngleDeg, 'Efficiency (%)', state.efficiency],
+          [],
+          ['Gear ID', 'Role', 'Type', 'Teeth (Z)', 'Pitch Dia (mm)', 'Outer Dia (mm)', 'Root Dia (mm)', 'Base Dia (mm)', 'Center X (mm)', 'Center Y (mm)', 'Speed (RPM)', 'Direction', 'Torque (N.m)']
+        ];
+        computedGears.forEach(g => {
+          rows.push([
+            `G${g.id}`, g.role, g.type, g.teeth,
+            g.d.toFixed(2), g.da.toFixed(2), g.df.toFixed(2), g.db.toFixed(2),
+            g.x.toFixed(2), g.y.toFixed(2),
+            Math.abs(g.rpm).toFixed(2), g.rpm >= 0 ? 'CW' : 'CCW', g.torque.toFixed(3)
+          ]);
+        });
+        const csv = rows.map(r => r.join(',')).join('\n');
+        downloadFile('gear_train_kinematics.csv', csv, 'text/csv;charset=utf-8');
+        showToast('Exported Kinematics CSV (gear_train_kinematics.csv)');
+      }
+
+      // =========================================================================
+      // 7. EVENT LISTENERS & ANIMATION LOOP
+      // =========================================================================
+
+      function loadPreset(key) {
+        const template = PRESETS[key] || PRESETS.simple_idler;
+        state.gears = template.map(g => ({ ...g }));
+        state.nextGearId = Math.max(...state.gears.map(g => g.id)) + 1;
+        state.selectedGearId = state.gears[0].id;
+        state.simTime = 0;
+        renderGearTrain();
+        setTimeout(fitToView, 30);
+      }
+
+      function bindEvents() {
+        // Preset selector
+        document.getElementById('preset-select').addEventListener('change', (e) => {
+          loadPreset(e.target.value);
+        });
+
+        // Simulation controls
+        document.getElementById('btn-play-pause').addEventListener('click', () => {
+          state.isPlaying = !state.isPlaying;
+          document.getElementById('play-pause-text').textContent = state.isPlaying ? 'Pause' : 'Play';
+          const badge = document.getElementById('sim-status-badge');
+          badge.textContent = state.isPlaying ? 'RUNNING' : 'PAUSED';
+          badge.className = state.isPlaying
+            ? 'text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+            : 'text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/30';
+        });
+
+        document.getElementById('btn-reverse').addEventListener('click', () => {
+          state.inputRpm = -state.inputRpm;
+          document.getElementById('input-rpm').value = state.inputRpm;
+          document.getElementById('val-rpm').textContent = state.inputRpm;
+          renderGearTrain();
+        });
+
+        document.getElementById('btn-reset').addEventListener('click', () => {
+          state.simTime = 0;
+          updateGearTransforms();
+        });
+
+        document.querySelectorAll('.speed-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.speedMult = parseFloat(btn.dataset.mult);
+            document.querySelectorAll('.speed-btn').forEach(b => {
+              b.className = 'speed-btn px-2 py-0.5 text-[11px] font-mono rounded bg-slate-800 text-slate-400 border border-cad-border hover:text-white';
+            });
+            btn.className = 'speed-btn px-2 py-0.5 text-[11px] font-mono rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/50';
+          });
+        });
+
+        // Global Parameters
+        document.getElementById('input-module').addEventListener('input', (e) => {
+          state.module = parseFloat(e.target.value);
+          document.getElementById('val-module').textContent = state.module;
+          renderGearTrain();
+        });
+
+        document.getElementById('input-pressure').addEventListener('change', (e) => {
+          state.pressureAngleDeg = parseFloat(e.target.value);
+          renderGearTrain();
+        });
+
+        document.getElementById('input-rpm').addEventListener('input', (e) => {
+          state.inputRpm = parseFloat(e.target.value);
+          document.getElementById('val-rpm').textContent = state.inputRpm;
+          renderGearTrain();
+        });
+
+        document.getElementById('input-torque').addEventListener('input', (e) => {
+          state.inputTorque = Math.max(0.1, parseFloat(e.target.value) || 1);
+          renderGearTrain();
+        });
+
+        document.getElementById('input-eff').addEventListener('input', (e) => {
+          state.efficiency = Math.min(100, Math.max(10, parseFloat(e.target.value) || 98));
+          renderGearTrain();
+        });
+
+        // Selected Gear Inspector
+        const updateSelectedTeeth = (val) => {
+          const z = Math.min(60, Math.max(8, parseInt(val, 10) || 16));
+          const g = state.gears.find(item => item.id === state.selectedGearId);
+          if (g) {
+            g.teeth = z;
+            renderGearTrain();
+          }
+        };
+        document.getElementById('sel-teeth').addEventListener('input', (e) => updateSelectedTeeth(e.target.value));
+        document.getElementById('sel-teeth-num').addEventListener('change', (e) => updateSelectedTeeth(e.target.value));
+
+        document.getElementById('sel-angle').addEventListener('input', (e) => {
+          const g = state.gears.find(item => item.id === state.selectedGearId);
+          if (g && g.type === 'mesh') {
+            g.meshAngleDeg = parseFloat(e.target.value);
+            document.getElementById('val-sel-angle').textContent = g.meshAngleDeg;
+            renderGearTrain();
+          }
+        });
+
+        document.getElementById('sel-color').addEventListener('input', (e) => {
+          const g = state.gears.find(item => item.id === state.selectedGearId);
+          if (g) {
+            g.color = e.target.value;
+            document.getElementById('val-sel-color').textContent = g.color;
+            renderGearTrain();
+          }
+        });
+
+        // Add Meshing Gear
+        document.getElementById('btn-add-meshing').addEventListener('click', () => {
+          const newId = state.nextGearId++;
+          const color = COLOR_PALETTE[(newId - 1) % COLOR_PALETTE.length];
+          state.gears.push({
+            id: newId,
+            teeth: 20,
+            parentId: state.selectedGearId,
+            type: 'mesh',
+            meshAngleDeg: 0,
+            color
+          });
+          state.selectedGearId = newId;
+          renderGearTrain();
+          fitToView();
+        });
+
+        // Add Compound (Coaxial) Gear
+        document.getElementById('btn-add-compound').addEventListener('click', () => {
+          const newId = state.nextGearId++;
+          const color = COLOR_PALETTE[(newId - 1) % COLOR_PALETTE.length];
+          state.gears.push({
+            id: newId,
+            teeth: 14,
+            parentId: state.selectedGearId,
+            type: 'compound',
+            meshAngleDeg: 0,
+            color
+          });
+          state.selectedGearId = newId;
+          renderGearTrain();
+        });
+
+        // Delete Selected Gear (and any descendants attached to it)
+        document.getElementById('btn-delete-gear').addEventListener('click', () => {
+          const target = state.gears.find(g => g.id === state.selectedGearId);
+          if (!target || target.parentId === null) return;
+
+          const toRemove = new Set([target.id]);
+          let added = true;
+          while (added) {
+            added = false;
+            state.gears.forEach(g => {
+              if (!toRemove.has(g.id) && toRemove.has(g.parentId)) {
+                toRemove.add(g.id);
+                added = true;
+              }
+            });
+          }
+
+          state.gears = state.gears.filter(g => !toRemove.has(g.id));
+          state.selectedGearId = state.gears[0].id;
+          renderGearTrain();
+          fitToView();
+        });
+
+        // CAD Overlay checkboxes
+        const overlayMap = {
+          'chk-pitch': 'pitch',
+          'chk-base': 'base',
+          'chk-dims': 'dims',
+          'chk-pressure-line': 'pressureLine',
+          'chk-arrows': 'arrows',
+          'chk-details': 'details'
+        };
+        Object.entries(overlayMap).forEach(([elId, key]) => {
+          document.getElementById(elId).addEventListener('change', (e) => {
+            state.overlays[key] = e.target.checked;
+            renderGearTrain();
+          });
+        });
+
+        // Fit to view & Exports
+        document.getElementById('btn-fit-view').addEventListener('click', fitToView);
+        document.getElementById('btn-export-dxf').addEventListener('click', exportDXF);
+        document.getElementById('btn-export-svg').addEventListener('click', exportSVG);
+        document.getElementById('btn-export-csv').addEventListener('click', exportCSV);
+
+        // Formulas Modal
+        const modal = document.getElementById('formulas-modal');
+        document.getElementById('btn-formulas').addEventListener('click', () => {
+          modal.classList.remove('hidden');
+          modal.classList.add('flex');
+        });
+        document.getElementById('btn-close-modal').addEventListener('click', () => {
+          modal.classList.add('hidden');
+          modal.classList.remove('flex');
+        });
+        modal.addEventListener('click', (e) => {
+          if (e.target === modal) {
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+          }
+        });
+
+        // Handle window resize
+        window.addEventListener('resize', () => {
+          fitToView();
+        });
+      }
+
+      function animate(now) {
+        const dt = Math.min((now - lastFrameTime) / 1000, 0.05);
+        lastFrameTime = now;
+
+        if (state.isPlaying) {
+          state.simTime += dt * state.speedMult;
+          updateGearTransforms();
+        }
+        requestAnimationFrame(animate);
+      }
+
+      // =========================================================================
+      // 8. BOOTSTRAP
+      // =========================================================================
+      window.onload = function () {
+        initViewport();
+        bindEvents();
+        loadPreset('simple_idler');
+        lastFrameTime = performance.now();
+        requestAnimationFrame(animate);
+      };
+    })();
+  </script>
+</body>
+</html>
